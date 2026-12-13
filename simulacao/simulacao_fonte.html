@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulação do protótipo Atlas</title>
+<meta name="claude:search" content="Simulador interativo de um controlador de motores com ESP8266 e módulo de seis relés: dois braços que sobem e descem juntos e uma tela motorizada. Aperte os botões BRAÇO e TELA, veja os relés ligarem, os fins de curso atuarem e o tempo morto e o limite de tempo agirem. Fundo escuro com desenho da bancada, relés e registro de eventos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--p:#24162b;--p2:#2e1d37;--ink:#fff;--mut:#c9bcd6;--dusk:#8f7aa8;--rose:#ff8fa3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:300 clamp(32px,5vw,52px)/1.05 "Inter Tight",Inter,sans-serif;margin:0 0 8px}
+h2{font:600 20px/1.2 "Inter Tight",Inter,sans-serif;margin:0 0 12px}
+p{margin:0;color:var(--mut);max-width:70ch}
+.top{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;margin-top:20px}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.ctl{display:flex;flex-direction:column;gap:14px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{font:600 16px Inter,sans-serif;color:var(--ink);background:var(--p2);border:1px solid var(--dusk);border-radius:12px;min-height:44px;padding:10px 14px;cursor:pointer;touch-action:none}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
+button.big{min-height:84px;font-size:20px;background:var(--rose);color:#1a0f1f;border:0}
+button.big.on{filter:brightness(.8)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select{font:16px Inter,sans-serif;background:var(--p2);color:var(--ink);border:1px solid var(--dusk);border-radius:10px;min-height:44px;padding:0 10px}
+label.chk{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--mut);cursor:pointer}
+label.chk input{width:20px;height:20px;accent-color:var(--rose)}
+.clock{font:300 40px/1 "Inter Tight",sans-serif}
+.mot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:600px){.mot{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--p);border-radius:14px;padding:14px}
+.card b{font:600 17px "Inter Tight",sans-serif}
+.st{font-size:15px;color:var(--mut)}
+.bar{height:8px;background:var(--p2);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--rose);width:0}
+.low{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:860px){.low{grid-template-columns:minmax(0,1fr)}}
+ol{list-style:none;margin:0;padding:0;font-size:15px;max-height:300px;overflow:auto}
+ol li{display:flex;gap:12px;padding:5px 0;border-bottom:1px solid var(--p2)}
+ol li span{color:var(--dusk);flex:none;width:5.5em;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{text-align:start;padding:6px 4px;border-bottom:1px solid var(--p2)}
+th{color:var(--dusk);font-weight:600}
+td.lv{font-weight:600}
+td.lv.h{color:var(--rose)}
+.note{font-size:14px;color:var(--dusk);margin-top:10px}
+#cena svg,#montagem svg{display:block;width:100%;height:auto;border-radius:14px}
+.scroll-x{overflow-x:auto;border-radius:14px}
+#montagem{min-width:900px}
+#abas button{min-height:40px;font-weight:400}
+#abas button[aria-selected="true"]{background:var(--rose);color:#1a0f1f;border-color:var(--rose);font-weight:600}
+pre#codigo{background:#120a16;color:#e8e0ee;border-radius:14px;padding:16px;margin:10px 0 0;overflow:auto;max-height:640px;font:13.5px/1.5 ui-monospace,Consolas,"Cascadia Mono",monospace;tab-size:2}
+pre#codigo .c{color:#8f7aa8;font-style:italic}
+pre#codigo .s{color:#a5d6a7}
+pre#codigo .k{color:#ff8fa3}
+pre#codigo .n{color:#ffcc80}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0"><div class="wrap">
+<h1>Simulação do protótipo Atlas</h1>
+<p>ESP8266 LOLIN e módulo de 6 relés: os braços A e B sobem e descem juntos, cada um para no seu fim de curso. A tela não tem fim de curso e para pelo limite de 10 s. Antes de qualquer partida, os relés do motor ficam 400 ms desligados.</p>
+</div></header>
+
+<main class="band"><div class="wrap">
+<div class="top">
+  <div><div id="cena"></div><p class="note" id="alerta" role="status" style="color:var(--rose);min-height:1.5em"></p></div>
+  <div class="ctl">
+    <div class="row" style="justify-content:space-between"><span class="clock" id="relogio">0,0 s</span>
+      <select id="vel" aria-label="Velocidade da simulação"><option value="1">tempo real</option><option value="3">3× mais rápido</option><option value="0.25">câmera lenta (¼)</option></select></div>
+    <div class="btns">
+      <button class="big" id="bBraco">BRAÇO</button>
+      <button class="big" id="bTela">TELA</button>
+    </div>
+    <p class="st">Cada aperto avança o ciclo SOBE → PARA → DESCE → PARA. Teclas B e T também funcionam.</p>
+    <h2 style="margin:6px 0 0">Defeitos para testar</h2>
+    <label class="chk"><input type="checkbox" id="fSwuA"> Fio do fim de curso de cima do braço A rompido</label>
+    <label class="chk"><input type="checkbox" id="fSwdB"> Fio do fim de curso de baixo do braço B rompido</label>
+    <label class="chk"><input type="checkbox" id="fEmpB"> Braço B emperrado (motor não anda)</label>
+    <div class="row"><button id="reset">Reiniciar</button></div>
+  </div>
+</div>
+
+<div class="mot" id="motores" style="margin-top:20px"></div>
+
+<div class="low" style="margin-top:20px">
+  <div class="card"><h2>Eventos</h2><ol id="log"></ol></div>
+  <div class="card"><h2>Pinos do ESP8266 agora</h2>
+    <div class="scroll"><table><thead><tr><th>Pino</th><th>Ligado a</th><th>Nível</th></tr></thead><tbody id="pinos"></tbody></table></div>
+    <p class="note">Relés: nível ALTO liga (módulo no modo H). Botões: BAIXO = apertado. Fins de curso NF: ALTO = no fim ou fio rompido.</p>
+  </div>
+</div>
+<section style="margin-top:28px">
+  <h2>Montagem (estilo Tinkercad)</h2>
+  <p>As mesmas ligações de LIGACOES.md, ao vivo: os LEDs dos relés acendem, os botões afundam ao apertar e os fins de curso mostram quando o contato abre.</p>
+  <div class="scroll-x" style="margin-top:12px"><div id="montagem"></div></div>
+</section>
+
+<section style="margin-top:28px">
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Código do ESP8266</h2><button id="copiar">Copiar</button></div>
+  <p>Abra a pasta firmware/atlas_proto na IDE Arduino (placa NodeMCU 1.0). A lógica fica em AtlasLogic.h; a simulação acima roda uma cópia fiel dela.</p>
+  <div id="abas" role="tablist" class="row" style="margin-top:12px"></div>
+  <pre id="codigo"></pre>
+</section>
+
+<p class="note">A lógica desta página é a mesma do firmware (cópia fiel de AtlasLogic.h em logica.js), conferida pelos cenários de teste.mjs. Tempos de curso simulados: braço A 6 s, braço B 7 s, tela 8 s.</p>
+</div></main>
+
+<script src="logica.js"></script>
+<script src="planta.js"></script>
+<script src="atlas_img.js"></script>
+<script src="desenhos.js"></script>
+<script type="application/json" id="fontes">{}</script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  let b, ultimoLog = 0, acumulado = 0, tAnt = null;
+  const seg = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
+
+  function novo() {
+    b = new AtlasPlanta.Bancada(Atlas);
+    b.bracoA.fioSwuRompido = $('fSwuA').checked;
+    b.bracoB.fioSwdRompido = $('fSwdB').checked;
+    b.bracoB.emperrado = $('fEmpB').checked;
+    ultimoLog = 0;
+    $('log').innerHTML = '';
+  }
+
+  // --- botões: segura enquanto o dedo estiver em cima (mínimo de 80 ms simulados)
+  function botao(el, qual) {
+    let desde = 0;
+    const solta = () => {
+      if (!el.classList.contains('on')) return;
+      el.classList.remove('on');
+      const ate = Math.max(b.t, desde + 80);
+      if (qual === 'BRACO') b.btnBracoAte = ate; else b.btnTelaAte = ate;
+    };
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); el.classList.add('on'); desde = b.t;
+      if (qual === 'BRACO') b.btnBracoAte = Infinity; else b.btnTelaAte = Infinity;
+      b.log(`botão ${qual === 'BRACO' ? 'BRAÇO' : 'TELA'} apertado`);
+    });
+    el.addEventListener('pointerup', solta);
+    el.addEventListener('pointerleave', solta);
+    el.addEventListener('pointercancel', solta);
+  }
+  botao($('bBraco'), 'BRACO');
+  botao($('bTela'), 'TELA');
+  addEventListener('keydown', (e) => { if (e.repeat) return; if (e.key === 'b' || e.key === 'B') b.apertar('BRACO'); if (e.key === 't' || e.key === 'T') b.apertar('TELA'); });
+  $('fSwuA').addEventListener('change', (e) => { b.bracoA.fioSwuRompido = e.target.checked; b.log(e.target.checked ? 'fio SWU A rompido' : 'fio SWU A reparado'); });
+  $('fSwdB').addEventListener('change', (e) => { b.bracoB.fioSwdRompido = e.target.checked; b.log(e.target.checked ? 'fio SWD B rompido' : 'fio SWD B reparado'); });
+  $('fEmpB').addEventListener('change', (e) => { b.bracoB.emperrado = e.target.checked; b.log(e.target.checked ? 'braço B emperrou' : 'braço B destravado'); });
+  $('reset').addEventListener('click', novo);
+
+  // --- desenhos: o Atlas (em cima) e a montagem no estilo Tinkercad
+  $('cena').innerHTML = AtlasDesenhos.atlas();
+  $('montagem').innerHTML = AtlasDesenhos.ligacoes();
+  const estado = () => {
+    const r = b.reles();
+    return Object.assign(r, { a: b.bracoA.pos, b: b.bracoB.pos, t: b.tela.pos,
+      swuA: b.bracoA.nivelSwu(), swdA: b.bracoA.nivelSwd(), swuB: b.bracoB.nivelSwu(), swdB: b.bracoB.nivelSwd(),
+      btnBraco: b.t <= b.btnBracoAte, btnTela: b.t <= b.btnTelaAte });
+  };
+
+  // --- código do ESP, com realce simples de sintaxe
+  const FONTES = JSON.parse($('fontes').textContent || '{}');
+  const KW = new Set('if else for while return const constexpr static struct enum namespace using void bool int uint8_t uint16_t uint32_t unsigned long true false break case switch default include define pragma once auto'.split(' '));
+  function realcar(src) {
+    const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const re = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(^[ \t]*#\w+)|\b(\d+(?:\.\d+)?[uUlLfF]*)\b|\b([A-Za-z_]\w*)\b/gm;
+    let out = '', i = 0, m;
+    while ((m = re.exec(src))) {
+      out += esc(src.slice(i, m.index));
+      const [t] = m;
+      if (m[1]) out += `<span class="c">${esc(t)}</span>`;
+      else if (m[2]) out += `<span class="s">${esc(t)}</span>`;
+      else if (m[3]) out += `<span class="k">${esc(t)}</span>`;
+      else if (m[4]) out += `<span class="n">${esc(t)}</span>`;
+      else out += KW.has(t) ? `<span class="k">${t}</span>` : (/^(HIGH|LOW|OUTPUT|INPUT|INPUT_PULLUP|WIFI_OFF|A0|D\d)$/.test(t) ? `<span class="n">${t}</span>` : t);
+      i = m.index + t.length;
+    }
+    return out + esc(src.slice(i));
+  }
+  const nomesFontes = Object.keys(FONTES);
+  function mostrarFonte(nome) {
+    $('codigo').innerHTML = nomesFontes.length ? realcar(FONTES[nome]) : 'Rode node montar.mjs para embutir o código do firmware nesta página.';
+    document.querySelectorAll('#abas button').forEach((bt) => bt.setAttribute('aria-selected', String(bt.dataset.f === nome)));
+  }
+  $('abas').innerHTML = nomesFontes.map((n) => `<button role="tab" data-f="${n}">${n}</button>`).join('');
+  $('abas').addEventListener('click', (e) => { const f = e.target.dataset && e.target.dataset.f; if (f) mostrarFonte(f); });
+  $('copiar').addEventListener('click', () => {
+    const atual = document.querySelector('#abas [aria-selected="true"]');
+    if (!atual || !navigator.clipboard) return;
+    navigator.clipboard.writeText(FONTES[atual.dataset.f]).then(() => { $('copiar').textContent = 'Copiado'; setTimeout(() => { $('copiar').textContent = 'Copiar'; }, 1500); });
+  });
+  mostrarFonte(nomesFontes[0]);
+
+  // --- cartões dos motores
+  const MOT = [['Braço A', 'bracoA', 'bracoA'], ['Braço B', 'bracoB', 'bracoB'], ['Tela', 'tela', 'tela']];
+  $('motores').innerHTML = MOT.map(([n], i) => `<div class="card"><b>${n}</b><div class="st" id="m${i}"></div><div class="bar"><i id="mb${i}"></i></div><div class="st" id="mt${i}"></div></div>`).join('');
+
+  const PINOS = [['D1 (GPIO5)', 'K1 braço A sobe', () => b.sis.bracoA.releSobe],
+    ['D2 (GPIO4)', 'K2 braço A desce', () => b.sis.bracoA.releDesce],
+    ['D5 (GPIO14)', 'K3 braço B sobe', () => b.sis.bracoB.releSobe],
+    ['D6 (GPIO12)', 'K4 braço B desce', () => b.sis.bracoB.releDesce],
+    ['D7 (GPIO13)', 'K5 tela A', () => b.sis.tela.releSobe],
+    ['D8 (GPIO15)', 'K6 tela B', () => b.sis.tela.releDesce],
+    ['D3 (GPIO0)', 'botão BRAÇO', () => !(b.t <= b.btnBracoAte)],
+    ['D4 (GPIO2)', 'botão TELA', () => !(b.t <= b.btnTelaAte)],
+    ['D0 (GPIO16)', 'fim de cima, braço A', () => b.bracoA.nivelSwu()],
+    ['RX (GPIO3)', 'fim de baixo, braço A', () => b.bracoA.nivelSwd()],
+    ['TX (GPIO1)', 'fim de cima, braço B', () => b.bracoB.nivelSwu()],
+    ['A0', 'fim de baixo, braço B', () => b.bracoB.nivelSwd()]];
+  $('pinos').innerHTML = PINOS.map(([p, f], i) => `<tr><td>${p}</td><td>${f}</td><td class="lv" id="pv${i}"></td></tr>`).join('');
+
+  const FASE = { PARADO: 'parado', ESPERA: 'tempo morto (400 ms)', ANDANDO: 'andando' };
+  function desenhar() {
+    $('relogio').textContent = seg(b.t);
+    const s = b.sis;
+    AtlasDesenhos.atualizar(document, estado());
+    const trav = [['braço A', b.bracoA], ['braço B', b.bracoB], ['tela', b.tela]].filter(([, e]) => e.travado).map(([n]) => n);
+    $('alerta').textContent = trav.length ? `Motor travado (${trav.join(', ')}): corrente alta até o fim de curso ou o limite de 10 s` : '';
+    MOT.forEach(([, k], i) => {
+      const m = s[k];
+      const grupo = k === 'tela' ? s.grupoTela : s.bracos;
+      const prox = ['SOBE', 'PARA', 'DESCE', 'PARA'][grupo.passo];
+      let txt = FASE[m.fase] + (m.fase === 'PARADO' && m.motivo ? ` (${m.motivo.toLowerCase()})` : '');
+      $('m' + i).textContent = `${txt}. Posição ${Math.round(b[k].pos * 100)}%`;
+      const andou = m.fase === 'ANDANDO' ? b.t - m.tPartiu : 0;
+      $('mb' + i).style.width = `${Math.min(100, andou / Atlas.TIMEOUT_MS * 100)}%`;
+      $('mt' + i).textContent = m.fase === 'ANDANDO' ? `${seg(andou)} de 10 s` : `Próximo aperto: ${prox}`;
+    });
+    PINOS.forEach(([, , f], i) => { const c = $('pv' + i); const h = f(); c.textContent = h ? 'ALTO' : 'baixo'; c.className = 'lv' + (h ? ' h' : ''); });
+    const novos = b.eventos.slice(ultimoLog);
+    ultimoLog = b.eventos.length;
+    for (const e of novos) {
+      const li = document.createElement('li');
+      const sp = document.createElement('span'); sp.textContent = seg(e.t);
+      li.append(sp, document.createTextNode(e.txt));
+      $('log').prepend(li);
+    }
+    while ($('log').children.length > 60) $('log').lastChild.remove();
+  }
+
+  function quadro(ts) {
+    if (tAnt !== null) {
+      acumulado += Math.min(100, ts - tAnt) * Number($('vel').value);
+      const passos = Math.floor(acumulado);
+      if (passos > 0) { b.avancar(passos); acumulado -= passos; }
+    }
+    tAnt = ts;
+    desenhar();
+    requestAnimationFrame(quadro);
+  }
+  novo();
+  requestAnimationFrame(quadro);
+}
+</script>
+</body>
+</html>
